@@ -32,7 +32,18 @@ section.on>*{animation:rise .35s ease-out backwards}section.on>:nth-child(2){ani
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes grow{from{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap"></head><body><main>
+</style><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap"><style>
+:root{--bg:#fff;--card:#fff;--ink:#1f1f1f;--mute:#5f6368;--line:#e6e8eb;--acc:#1a5fd0;--deep:#1a5fd0;--on:#fff;--soft:#eaf1fd;--night:#1a5fd0}
+@media(prefers-color-scheme:dark){:root{--bg:#121316;--card:#1c1e22;--ink:#eceef1;--mute:#a9adb4;--line:#2e3137;--acc:#9cc0ff;--deep:#9cc0ff;--on:#08234d;--soft:#23304a;--night:#1d427f}}
+h1::before{border-radius:50%}.hero{border:0;border-radius:28px;text-align:center}.hero .m,.hero .owe{color:#fff}
+.c{border-radius:20px;box-shadow:none}input,select{border-radius:14px}button,.p,a.p{border-radius:999px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0;text-align:center}
+.grid button{border:0;background:none;padding:0;border-radius:12px;font-size:.8rem;overflow-wrap:anywhere}
+.grid i{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 6px;border-radius:50%;background:var(--soft);font:600 1.4rem system-ui}
+nav button{border-radius:999px}nav button.on{background:var(--soft);color:var(--ink)}
+dialog{width:min(94vw,460px);max-height:85vh;border:0;border-radius:28px;background:var(--card);color:var(--ink);padding:18px}dialog::backdrop{background:#0008}
+#list input[data-s]:not(:checked){display:none}
+</style></head><body><main>
 <h1>Trip Kitty</h1><input id="trip" placeholder="Trip name (e.g. Ooty 2026)">
 <section id="t-home" class="on"><div class="hero"><div class="m">Trip total</div><div id="total"></div><div id="bud"></div></div><input id="budget" type="number" inputmode="numeric" placeholder="Trip budget (₹, optional)"><h2>Spending by category</h2><div id="cats"></div>
 <h2>Who is on the trip?</h2><div class="row"><input id="pn" placeholder="Name"><button id="addP">Add person</button></div><div id="people"></div>
@@ -183,4 +194,45 @@ let shown=0,frame;const draw=render;const count=()=>{cancelAnimationFrame(frame)
 if(matchMedia('(prefers-reduced-motion:reduce)').matches){shown=to;return}
 const step=n=>{const k=Math.max(0,Math.min(1,(n-start)/600));shown=Math.round(from+(to-from)*(1-(1-k)**3));$('total').textContent=rs(shown);if(k<1)frame=requestAnimationFrame(step)};step(start)};
 render=()=>{draw();count()};count()}
+</script><dialog id="dlg"></dialog><script>
+{const P=()=>S.pays||(S.pays=[]);
+const old=()=>S.bills.flatMap(b=>b.shares.filter(s=>s.paid&&s.n!==b.by).map(s=>({from:s.n,to:b.by,amt:s.amt,on:s.on||b.date,note:b.item})));
+comment=(b,s)=>s.n===b.by?s.n+' (paid the bill)':s.n+'’s share';
+dues=()=>{const m={},add=(f,t,v)=>{const k=JSON.stringify([f,t].sort());m[k]=(m[k]||0)+(f<t?v:-v)};
+S.bills.forEach(b=>b.shares.forEach(s=>{if(!s.paid)add(s.n,b.by,s.amt)}));P().forEach(x=>add(x.from,x.to,-x.amt));
+return Object.entries(m).filter(e=>e[1]).map(([k,v])=>{const[a,b]=JSON.parse(k);return v<0?{from:b,to:a,amt:-v}:{from:a,to:b,amt:v}})};
+balances=()=>{const d=dues(),sum=a=>a.reduce((x,y)=>x+y,0);return S.people.map(n=>({n,spent:sum(S.bills.filter(b=>b.by===n).map(b=>b.price)),share:sum(S.bills.flatMap(b=>b.shares.filter(s=>s.n===n).map(s=>s.amt))),give:sum(d.filter(t=>t.from===n).map(t=>t.amt)),get:sum(d.filter(t=>t.to===n).map(t=>t.amt))}))};
+const home=$('t-home'),hero=home.querySelector('.hero');
+hero.insertAdjacentHTML('afterend','<div class="grid">'+[['add','＋','Add bill'],['pay','₹','Advance or payment'],['settle','⇄','Settle up'],['more','↓','Excel']].map(a=>`<button data-act="${a[0]}"><i>${a[1]}</i>${a[2]}</button>`).join('')+'</div><h2>People</h2><div class="grid" id="circles"></div>');
+const dlg=$('dlg'),opts=()=>S.people.map(n=>`<option>${esc(n)}</option>`).join('');
+const line=(x,i)=>`<div class="c"><div class="row"><b>${esc(x.from)} → ${esc(x.to)}</b><b>${rs(x.amt)}</b></div><div class="m">${x.on}${x.note?', '+esc(x.note):''}</div><button data-unpay="${i}">Delete</button></div>`;
+function person(n){const b=balances().find(x=>x.n===n);dlg.innerHTML=`<h2>${esc(n)}</h2><p>To pay ${rs(b.give)}, to receive ${rs(b.get)}</p>`+
+S.bills.filter(x=>x.by===n||x.shares.some(s=>s.n===n)).map(x=>`<div class="c"><b>${esc(x.item)}</b><div class="m">${x.date}, ${esc(x.by)} paid ${rs(x.price)}</div></div>`).join('')+
+P().map((x,i)=>x.from===n||x.to===n?line(x,i):'').join('')+'<button data-act="close">Close</button>';dlg.open||dlg.showModal()}
+function payForm(){if(S.people.length<2)return alert('Add at least two people first.');
+dlg.innerHTML=`<h2>Advance or payment</h2><p class="m">Money one person gave another.</p><label class="m">Who gave<select id="pf">${opts()}</select></label><label class="m">Who received<select id="pt">${opts()}</select></label><input id="pa" type="number" inputmode="decimal" placeholder="Amount (₹)"><input id="pc" placeholder="Comment (e.g. hotel advance)"><button class="p" data-act="savepay">Save</button> <button data-act="close">Cancel</button>`;$('pt').selectedIndex=1;dlg.showModal()}
+const done=()=>{save();render()};
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.rm!==undefined&&P().some(x=>x.from===d.rm||x.to===d.rm)){e.stopPropagation();alert('This person has a payment. Delete it first.')}
+if(d.settle!==undefined){e.stopPropagation();const t=dues()[d.settle];if(confirm('Has this been paid? '+t.from+' → '+t.to+' '+rs(t.amt))){P().push({...t,on:today(),note:'Settlement'});log(t.from+' paid '+t.to+' '+rs(t.amt));done()}}},true);
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act],[data-person],[data-unpay]');if(!el)return;const{act,person:who,unpay}=el.dataset;
+if(who!==undefined)person(S.people[who]);
+if(unpay!==undefined&&confirm('Delete this payment?')){P().splice(unpay,1);dlg.close();done()}
+if(act==='pay')payForm();else if(act==='close')dlg.close();else if(act==='savepay'){const from=$('pf').value,to=$('pt').value,amt=Math.round($('pa').value*100);
+if(from===to||!(amt>0))return alert('Choose two different people and enter an amount.');P().push({from,to,amt,on:today(),note:$('pc').value.trim()});dlg.close();log(from+' gave '+to+' '+rs(amt));done()}
+else if(act)go(act)});
+const icon={Food:'🍽️',Travel:'🚕',Stay:'🏨',Tickets:'🎟️',Shopping:'🛍️',Other:'🧾'},draw=render;
+render=()=>{draw();$('circles').innerHTML=S.people.map((n,i)=>`<button data-person="${i}"><i>${esc([...n][0].toUpperCase())}</i>${esc(n)}</button>`).join('');
+[...$('list').querySelectorAll('.c')].forEach((c,i)=>{const b=S.bills[i];c.querySelector('b').textContent=icon[b.cat]+' '+b.item;const m=c.querySelector('.m');m.textContent=b.cat+', '+b.date+', paid by '+b.by+(b.note?', '+b.note:'')});
+$('list').querySelectorAll('input[data-s]').forEach(x=>x.disabled=true)};
+makeBook=async()=>{const wb=new ExcelJS.Workbook(),pays=[...old(),...P()],end=Math.max(pays.length+1,500);
+sheet(wb,'Bills',['Date','Item','Category','Price','Paid by','Split between','Comment'],S.bills.map(b=>[b.date,b.item,b.cat,b.price/100,b.by,b.shares.map(s=>s.n).join(', '),b.note]),[4]);
+sheet(wb,'Shares',['Date','Item','Person','Bill paid by','Share'],S.bills.flatMap(b=>b.shares.map(s=>[b.date,b.item,s.n,b.by,s.amt/100])),[5]);
+sheet(wb,'Payments',['Date','From','To','Amount','Comment'],pays.map(x=>[x.on,x.from,x.to,x.amt/100,x.note]),[4]);
+const rng=c=>`Payments!$${c}$2:$${c}$${end}`,sum=a=>a.reduce((x,y)=>x+y,0);
+sheet(wb,'Summary',['Person','Paid bills','Own share','Money given','Money received','Balance (+ gets, - owes)'],S.people.map((n,i)=>{const r=i+2,b=balances()[i],g=sum(pays.filter(x=>x.from===n).map(x=>x.amt))/100,t=sum(pays.filter(x=>x.to===n).map(x=>x.amt))/100;
+return[n,b.spent/100,b.share/100,{formula:`SUMIF(${rng('B')},A${r},${rng('D')})`,result:g},{formula:`SUMIF(${rng('C')},A${r},${rng('D')})`,result:t},{formula:`B${r}-C${r}+D${r}-E${r}`,result:(b.get-b.give)/100}]}),[2,3,4,5,6]);
+sheet(wb,'Settle up',['From','To','Amount'],dues().map(t=>[t.from,t.to,t.amt/100]),[3]);
+sheet(wb,'Categories',['Category','Amount'],cats(),[2]);
+const d=wb.addWorksheet('data',{state:'hidden'});JSON.stringify(S).match(/[\s\S]{1,30000}/g).forEach(t=>d.addRow([t]));return wb};
+$('dl').addEventListener('click',()=>{});render()}
 </script></body></html>
